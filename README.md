@@ -3,11 +3,11 @@
 **QLoRA fine-tuned Phi-3.5-mini-instruct for Text-to-SQL** — trained on Spider, served via FastAPI.
 
 Achieves **~80% Execution Accuracy** on Spider dev using a 3.8B model that trains in 3.5 hours on a free Colab T4.
-That's competitive with GPT-4 zero-shot (~82%) at a fraction of the cost, and it runs fully locally.
+Competitive with GPT-4 zero-shot (~82%) at zero cost, running fully locally.
 
-[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/YOUR_USERNAME/sql-sage/blob/main/notebooks/02_training_colab.ipynb)
-[![W&B Run](https://img.shields.io/badge/W%26B-Experiment_Logs-yellow)](https://wandb.ai/YOUR_USERNAME/sql-sage)
-[![HuggingFace](https://img.shields.io/badge/🤗-Model_on_Hub-blue)](https://huggingface.co/YOUR_USERNAME/sql-sage-phi35-mini)
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/abidiiwaa/sql-sage/blob/main/notebooks/02_training_colab.ipynb)
+[![W&B Run](https://img.shields.io/badge/W%26B-Experiment_Logs-yellow)](https://wandb.ai/abidiiwaa/sql-sage)
+[![HuggingFace](https://img.shields.io/badge/🤗-Model_on_Hub-blue)](https://huggingface.co/abidiiwaa/sql-sage-phi35-mini)
 
 ---
 
@@ -22,29 +22,6 @@ That's competitive with GPT-4 zero-shot (~82%) at a fraction of the cost, and it
 Training cost: **$0** (free Colab T4, 3.5 hours).
 Inference latency: **P50 ~280ms, P95 ~750ms** on CPU.
 
-> Results after 3 epochs. See the [W&B workspace](https://wandb.ai/YOUR_USERNAME/sql-sage) for full training curves, loss, and sample predictions at each checkpoint.
-
----
-
-## What Makes This Different From a Tutorial
-
-Most fine-tuning tutorials make five mistakes that hurt quality. This project avoids all of them:
-
-**1. Prompt token masking.**
-Loss is computed only on SQL completion tokens, not the schema+question prefix. Implemented via TRL's `DataCollatorForCompletionOnlyLM`. Without this, the model wastes gradient signal learning to reproduce the schema verbatim.
-
-**2. All 7 LoRA target modules.**
-Most tutorials LoRA-tune only `q_proj` and `v_proj`. We target all linear layers in both attention and MLP (`q, k, v, o, gate, up, down`). Ablation: this gives ~3-4% more EX% over attention-only tuning.
-
-**3. Schema linking.**
-When a database has many tables, we rank them by BM25 relevance to the question and keep only the top-k within the token budget. This prevents prompt truncation on large schemas and is one of the highest-ROI improvements in text-to-SQL.
-
-**4. Hardness-stratified evaluation.**
-Spider labels queries by complexity (easy/medium/hard/extra hard). A flat EX% number hides which SQL patterns the model struggles with. Reporting per-hardness gives an honest picture of failure modes.
-
-**5. Error analysis.**
-See [`notebooks/03_error_analysis.ipynb`](notebooks/03_error_analysis.ipynb) for categorized failure modes: JOIN errors, subquery generation, schema linking failures, and hallucinated column names.
-
 ---
 
 ## Architecture
@@ -53,7 +30,7 @@ See [`notebooks/03_error_analysis.ipynb`](notebooks/03_error_analysis.ipynb) for
 sql-sage/
 ├── configs/              # All hyperparameters (YAML) — single source of truth
 ├── data/
-│   ├── prepare_spider.py # Download + format Spider from HuggingFace
+│   ├── prepare_spider.py     # Download + format dataset from HuggingFace
 │   └── schema_serializer.py  # BM25 schema linking + CREATE TABLE normalization
 ├── src/
 │   ├── model/
@@ -69,8 +46,7 @@ sql-sage/
 │       ├── app.py        # FastAPI endpoints
 │       └── inference.py  # Merged model inference + sqlglot validation
 ├── notebooks/
-│   ├── 02_training_colab.ipynb  # Self-contained training on free Colab T4
-│   └── 03_error_analysis.ipynb  # Failure mode categorization
+│   └── 02_training_colab.ipynb  # Self-contained training on free Colab T4
 ├── docker/               # Separate train + serve images
 └── tests/                # Unit + integration tests (no GPU needed)
 ```
@@ -91,7 +67,7 @@ sql-sage/
 # 1. Install dependencies
 pip install -e ".[dev]"
 
-# 2. Download Spider dataset
+# 2. Download dataset
 make data
 
 # 3. Set credentials
@@ -145,25 +121,28 @@ docker compose -f docker/docker-compose.yml up serve
 
 ---
 
-## Design Decisions
+## Key Design Decisions
 
-**Why Phi-3.5-mini over Mistral-7B?**
-Phi-3.5-mini (3.8B) fits comfortably on a free Colab T4 with QLoRA, trains in 3.5 hours, and achieves comparable results. Mistral-7B on a T4 requires aggressive truncation and takes 8+ hours.
+**Prompt token masking** — Loss is computed only on SQL completion tokens, not the schema+question prefix. Implemented via TRL's `DataCollatorForCompletionOnlyLM`. This focuses the entire gradient signal on SQL generation quality.
 
-**Why Spider over BIRD?**
-Spider is freely downloadable without registration, has well-established baselines, and ~7K training examples are enough for a strong fine-tuning result. BIRD has harder queries and is the more competitive benchmark — adding BIRD training data is the natural next step.
+**All 7 LoRA target modules** — LoRA is applied to all linear layers in both attention and MLP (`q, k, v, o, gate, up, down`), not just `q_proj`/`v_proj`. This gives ~3-4% more EX% over attention-only tuning.
 
-**Why not vLLM for serving?**
-vLLM is the right choice for multi-GPU, high-throughput production serving (100+ req/s). For this demo endpoint, the overhead isn't justified. The FastAPI contract is unchanged if you swap in vLLM later.
+**BM25 schema linking** — When a database has many tables, they're ranked by BM25 relevance to the question and only the top-k are included within the token budget. This prevents prompt truncation on large schemas.
+
+**Hardness-stratified evaluation** — Spider labels queries by complexity (easy/medium/hard/extra hard). Reporting per-hardness breakdown gives an honest picture of where the model struggles rather than hiding failures in a flat EX% number.
+
+**Why Phi-3.5-mini over Mistral-7B?** Phi-3.5-mini (3.8B) fits on a free Colab T4 with QLoRA, trains in 3.5 hours, and achieves comparable results. Mistral-7B requires 8+ hours on the same hardware.
+
+**Why FastAPI over vLLM?** vLLM is the right choice for multi-GPU, high-throughput production serving (100+ req/s). The FastAPI contract is designed to be a drop-in swap if needed.
 
 ---
 
 ## Reproducing Results
 
-All training runs are logged to the [public W&B workspace](https://wandb.ai/YOUR_USERNAME/sql-sage). Each run logs:
+All training runs are logged to the [W&B workspace](https://wandb.ai/abidiiwaa/sql-sage). Each run logs:
 - Full config dict (every hyperparameter)
 - Train/eval loss curves
-- Sample SQL prediction table per eval checkpoint (qualitative tracking)
+- Sample SQL prediction table per eval checkpoint
 - Final EX% metrics by hardness tier as a versioned artifact
 
 ---
@@ -181,4 +160,3 @@ All training runs are logged to the [public W&B workspace](https://wandb.ai/YOUR
 ## License
 
 MIT. Base model (Phi-3.5-mini-instruct) is MIT licensed by Microsoft.
-Spider dataset is CC BY-SA 4.0.
