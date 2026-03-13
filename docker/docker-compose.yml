@@ -1,0 +1,41 @@
+version: "3.9"
+
+services:
+  train:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.train
+    image: sql-sage-train
+    volumes:
+      - ../data:/app/data
+      - ../outputs:/app/outputs
+    environment:
+      - WANDB_API_KEY=${WANDB_API_KEY}
+      - WANDB_PROJECT=${WANDB_PROJECT:-sql-sage}
+      - HF_TOKEN=${HF_TOKEN}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    command: python -m src.training.trainer
+
+  serve:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.serve
+    image: sql-sage-serve
+    ports:
+      - "8000:8000"
+    volumes:
+      - ../outputs/merged_model:/app/outputs/merged_model:ro
+    environment:
+      - MODEL_PATH=/app/outputs/merged_model
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s

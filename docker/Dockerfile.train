@@ -1,0 +1,23 @@
+# Training image — CUDA 12.1 + PyTorch 2.3
+# This image is large (~8GB) and not used for serving.
+# Build: docker build -f docker/Dockerfile.train -t sql-sage-train .
+# Run:   docker compose run train
+
+FROM pytorch/pytorch:2.3.1-cuda12.1-cudnn8-runtime
+
+WORKDIR /app
+
+# Install system deps
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Python deps
+COPY pyproject.toml .
+RUN pip install --no-cache-dir -e ".[dev]"
+
+COPY . .
+
+# Default: run training
+CMD ["python", "-m", "src.training.trainer"]

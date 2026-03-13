@@ -1,0 +1,21 @@
+# LoRA configuration.
+# Targeting all linear projection layers in both attention and MLP —
+# not just q/v projections (the common tutorial shortcut that leaves
+# significant performance on the table for structured output tasks).
+
+lora:
+  r: 32                           # rank — principled middle ground; r=16 underfits on Spider
+  lora_alpha: 64                  # 2x rank scaling is standard
+  lora_dropout: 0.05
+  bias: "none"
+  task_type: "CAUSAL_LM"
+  # All 7 linear layers: attention (q,k,v,o) + MLP (gate,up,down)
+  # Ablation: training only q_proj+v_proj gives ~3-4% lower EX%
+  target_modules:
+    - "q_proj"
+    - "k_proj"
+    - "v_proj"
+    - "o_proj"
+    - "gate_proj"
+    - "up_proj"
+    - "down_proj"

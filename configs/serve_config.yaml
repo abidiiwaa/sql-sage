@@ -1,0 +1,18 @@
+serve:
+  merged_model_path: "outputs/merged_model"
+  host: "0.0.0.0"
+  port: 8000
+  workers: 1
+
+  # Generation defaults (can be overridden per-request)
+  max_new_tokens: 256
+  temperature: 0.1               # low temp = more deterministic SQL
+  do_sample: false               # greedy decoding for SQL generation
+  repetition_penalty: 1.1
+
+  # SQL validation via sqlglot before returning response
+  validate_sql: true
+
+  # Request logging
+  log_requests: true
+  log_level: "INFO"

@@ -1,0 +1,35 @@
+# Environment
+.env
+*.env.local
+
+# Model outputs & checkpoints
+outputs/
+*.bin
+*.safetensors
+*.gguf
+
+# Data (large files — download via scripts)
+data/spider/
+data/bird/
+*.sqlite
+*.db
+
+# W&B local artifacts
+wandb/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+.venv/
+.ruff_cache/
+.pytest_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+notebooks/.ipynb_checkpoints/
+
+# OS
+.DS_Store
+Thumbs.db
